@@ -59,18 +59,13 @@ def merge_findings(static_result: dict, rag_result: dict) -> list[dict]:
     return sorted(merged, key=lambda item: (RISK_ORDER.get(item["severity"], 0), item["confidence"]), reverse=True)
 
 
-# Gắn vị trí từ detector vào finding (start/end_line, line_scores, dòng nghi nhất); overwrite=False chỉ điền chỗ trống.
-def _apply_detector_lines(finding: dict, unit_result: dict, *, overwrite: bool) -> None:
-    start_line, end_line, line_scores = (unit_result.get(key) for key in ("start_line", "end_line", "line_scores"))
+# Gắn phạm vi hàm (start/end_line của unit) vào finding; overwrite=False chỉ điền chỗ trống; thiếu dòng -> dòng đầu hàm.
+def _apply_unit_span(finding: dict, unit_result: dict, *, overwrite: bool) -> None:
+    start_line, end_line = unit_result.get("start_line"), unit_result.get("end_line")
     for key, value in (("start_line", start_line), ("end_line", end_line)):
         if value and (overwrite or not finding.get(key)):
             finding[key] = value
-    if isinstance(line_scores, list) and line_scores:
-        finding["line_scores"] = line_scores
-        if start_line and (overwrite or not finding.get("line")):
-            line = start_line + line_scores.index(max(line_scores))
-            finding["line"] = min(line, end_line) if end_line else line
-    elif overwrite and start_line and not finding.get("line"):
+    if overwrite and start_line and not finding.get("line"):
         finding["line"] = start_line
 
 
@@ -91,7 +86,7 @@ def classified_detector_findings(unit_results: list[dict], local_units: set, rag
             "title": found["title"], "severity": found["severity"],
             "confidence": round(float(item.get("vulnerability_probability") or 0.0), 6), "sources": ["llm_detector"],
             "corroborated": False, "line": item.get("start_line"), "start_line": item.get("start_line"),
-            "end_line": item.get("end_line"), "line_scores": item.get("line_scores"),
+            "end_line": item.get("end_line"),
             "classification": {"method": "nearest_known_case", "similarity": similarity,
                                "nearest_case_id": found.get("nearest_case_id")},
             "description": "The fine-tuned binary detector crossed its vulnerability threshold and static/RAG reported "
@@ -137,7 +132,7 @@ def fuse_findings(unit_results: list[dict], static_result: dict, rag_result: dic
         p_final = max(0.0, min(1.0, round(1.0 / (1.0 + math.exp(-z)), 6)))
         finding.update(confidence=p_final, p_final=p_final, p_detector=round(p_detector, 6), corroborated=corroborated)
         if unit:
-            _apply_detector_lines(finding, unit, overwrite=True)
+            _apply_unit_span(finding, unit, overwrite=True)
         (confirmed if p_final >= float(calibration["tau_agent"]) else candidates).append(finding)
     for finding in classified_detector_findings(unit_results, {item.get("unit_id") for item in local}, rag_result):
         finding["p_detector"] = finding["p_final"] = round(float(finding.get("confidence") or 0.0), 6)
@@ -194,7 +189,7 @@ def fuse_detection(static_result: dict, rag_result: dict, llm_result: dict | Non
     unit_map = {item.get("unit_id"): item for item in unit_results if item.get("unit_id")}
     for finding in evidence:
         if finding.get("unit_id") in unit_map:
-            _apply_detector_lines(finding, unit_map[finding["unit_id"]], overwrite=False)
+            _apply_unit_span(finding, unit_map[finding["unit_id"]], overwrite=False)
     vulnerable = verdict == "Vulnerable"
     return {
         "component": "fusion", "status": "complete" if complete else "partial" if active else "inconclusive",

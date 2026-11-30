@@ -94,9 +94,6 @@ def _phase1_evidence(vulnerability: dict, code: str) -> str:
         lines.append(f"The class {vulnerability.get('swc')} was assigned in Phase 1 from the most similar known "
                      "vulnerable case in the knowledge base"
                      + (f" (code similarity {float(similarity):.2f})." if similarity is not None else "."))
-        if code_at(vulnerability.get("line")):
-            lines.append(f"Most suspicious line according to the detector: line {vulnerability['line']}: "
-                         f"`{code_at(vulnerability['line'])}`")
     return "\n".join(lines) if lines else "No additional evidence"
 
 

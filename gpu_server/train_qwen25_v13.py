@@ -10,9 +10,8 @@
 ║  • Chạy chuyên biệt trên GPU 0 (14.1GB VRAM free, không ảnh hưởng GPU 1)      ║
 ║  • Ngữ cảnh tối ưu: MAX_LEN = 1024 (Bao phủ 99.92% code DAppSCAN thực tế)      ║
 ║  • LoRA mở rộng: r = 64, alpha = 128 trên 7 projection layers               ║
-║  • Kiến trúc Decoupled Dual-Head:                                           ║
+║  • Phân loại nhị phân cấp hàm (chỉ classification, không định vị dòng):      ║
 ║    - score_head: nn.Linear(5120, 2) cho Sequence Classification (Safe/Vuln)  ║
-║    - line_head:  nn.Linear(5120, 1) chuyên trách định vị dòng lỗi           ║
 ║  • Hàm mất mát kết hợp Focal Loss (gamma=2.0) + Source Weighting             ║
 ║    (DAppSCAN x2.5, iAudit x1.5, Kaggle x0.8) - Không bỏ dữ liệu              ║
 ║  • Huấn luyện chuyên sâu: 10 Epochs, Patience = 5, Cosine Annealing          ║
@@ -125,9 +124,8 @@ LORA_TARGETS = [
     "gate_proj", "up_proj", "down_proj",
 ]
 
-# ─── Loss Functions: Focal Loss + Source Weighting + Line Guidance ───
+# ─── Loss Functions: Focal Loss + Source Weighting ───
 FOCAL_GAMMA = 2.0    # Triệt tiêu gradient từ mẫu dễ (như Kaggle pt ~ 1.0)
-AUX_LINE_WEIGHT = 0.20  # Trọng số định vị dòng lỗi với line_head độc lập
 SOURCE_WEIGHT_MAP = {
     "dappscan": 2.5,         # DAppSCAN được ưu tiên cao nhất
     "iaudit_trustllm": 1.5,  # Hợp đồng thực tế iAudit
@@ -167,7 +165,7 @@ def print_banner():
     sep = "═" * 74
     logger.info(sep)
     logger.info("  Qwen2.5-Coder-14B-Instruct v13 — Quality-First Vulnerability Detector")
-    logger.info("  QLoRA 4-bit bfloat16 | Multi-GPU 32GB VRAM | Decoupled Dual-Head")
+    logger.info("  QLoRA 4-bit bfloat16 | Multi-GPU 32GB VRAM | Binary Classification")
     logger.info(sep)
     logger.info(f"  Thời gian bắt đầu : {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     logger.info(f"  Base model         : {HF_MODEL}")
@@ -177,7 +175,6 @@ def print_banner():
     logger.info(f"  Epochs             : {EPOCHS} (patience={PATIENCE})")
     logger.info(f"  Learning Rate      : {LR}")
     logger.info(f"  LoRA rank/alpha    : {LORA_R}/{LORA_ALPHA} (All 7 projections)")
-    logger.info(f"  Line Guidance (λ)  : {AUX_LINE_WEIGHT} (Đầu dò độc lập line_head)")
     logger.info(f"  Focal Loss Gamma   : {FOCAL_GAMMA} (Tự động downweight mẫu dễ)")
     logger.info(f"  Source Weighting   : {SOURCE_WEIGHT_MAP}")
 
@@ -218,7 +215,7 @@ def find_data():
     )
 
 
-# Nạp 100% dataset (không cắt giảm), chuẩn hoá nhãn Safe/Vulnerable -> 0/1, nguồn dữ liệu, dòng lỗi.
+# Nạp 100% dataset (không cắt giảm), chuẩn hoá nhãn Safe/Vulnerable -> 0/1.
 def load_data(data_path):
     """Nạp và chuẩn hóa 100% dữ liệu (không cắt giảm)."""
     logger.info(f"Đang nạp dataset: {data_path}")
@@ -274,11 +271,10 @@ def split_data(rows):
         by_source = dict(
             collections.Counter(x.get("source", "unknown") for x in items)
         )
-        n_with_lines = sum(1 for x in items if x.get("vulnerable_lines"))
         role_desc = role_map.get(split_name, "")
         logger.info(
             f"  {split_name:5s}: {len(items):6d} mẫu "
-            f"(Safe {n_safe:5d} / Vuln {n_vuln:5d}) | Có câu lỗi: {n_with_lines:4d} — {role_desc}"
+            f"(Safe {n_safe:5d} / Vuln {n_vuln:5d}) — {role_desc}"
         )
         logger.info(f"         Nguồn: {by_source}")
     logger.info(sep)
@@ -331,17 +327,16 @@ def build_class_label_weights(items):
     return weights
 
 
-# Dataset PyTorch: tokenize (MAX_LEN 1024, có offset), và với mẫu Vulnerable có "vulnerable_lines" thì tạo nhãn
-# cấp token (1 = token nằm trên dòng lỗi) để huấn luyện line_head định vị dòng lỗi; kèm trọng số nguồn mỗi mẫu.
+# Dataset PyTorch: tokenize (MAX_LEN 1024) + nhãn lớp + trọng số nguồn mỗi mẫu.
 class VulnDatasetV13(torch.utils.data.Dataset):
     """
     Dataset wrapper v13 cho Qwen2.5-Coder:
     - Instruction-Aware Input format
-    - Token-level Line Guidance Labels với MAX_LEN=2048
+    - Nhãn phân loại Safe/Vulnerable cấp hàm, MAX_LEN=1024
     - Per-sample source weight
     """
 
-    # Tokenize toàn bộ mẫu và dựng nhãn dòng lỗi cấp token (mask M=1 cho mẫu có giám sát dòng).
+    # Tokenize toàn bộ mẫu.
     def __init__(self, items, tokenizer, sample_weights=None, max_length=MAX_LEN):
         self.items = items
         self.texts = [build_model_input(r) for r in items]
@@ -351,81 +346,31 @@ class VulnDatasetV13(torch.utils.data.Dataset):
         self.source_weights = [SOURCE_WEIGHT_MAP.get(s, 1.0) for s in self.sources]
         self.max_length = max_length
 
-        logger.info(f"Tokenizing {len(items)} mẫu với max_length={max_length} kèm offset mapping...")
+        logger.info(f"Tokenizing {len(items)} mẫu với max_length={max_length}...")
         self.enc = tokenizer(
             self.texts,
             truncation=True,
             max_length=max_length,
             add_special_tokens=True,
-            return_offsets_mapping=True,
         )
-
-        # Xây dựng nhãn token-level cho câu bị lỗi
-        self.line_labels = []
-        self.has_line_supervision = []
-
-        sup_count = 0
-        for idx, r in enumerate(items):
-            text = self.texts[idx]
-            offsets = self.enc["offset_mapping"][idx]
-            bug_lines = r.get("vulnerable_lines", []) or []
-
-            # Giám sát câu lỗi cho mẫu Vulnerable có vulnerable_lines
-            if bug_lines and r.get("label") == 1:
-                spans = []
-                for bl in bug_lines:
-                    bl = bl.strip()
-                    if not bl:
-                        continue
-                    p = 0
-                    while True:
-                        pos = text.find(bl, p)
-                        if pos == -1:
-                            break
-                        spans.append((pos, pos + len(bl)))
-                        p = pos + len(bl)
-
-                token_mask = []
-                for (s, e) in offsets:
-                    if s == e:  # special token hoặc padding
-                        token_mask.append(0.0)
-                    elif any(s >= sp[0] and e <= sp[1] for sp in spans):
-                        token_mask.append(1.0)
-                    else:
-                        token_mask.append(0.0)
-
-                if sum(token_mask) > 0:
-                    self.line_labels.append(token_mask)
-                    self.has_line_supervision.append(1.0)
-                    sup_count += 1
-                else:
-                    self.line_labels.append([0.0] * len(offsets))
-                    self.has_line_supervision.append(0.0)
-            else:
-                self.line_labels.append([0.0] * len(offsets))
-                self.has_line_supervision.append(0.0)
-
-        logger.info(f"  -> Số mẫu có giám sát dòng lỗi (Mask M=1): {sup_count} / {len(items)}")
 
     # Số mẫu.
     def __len__(self):
         return len(self.labels)
 
-    # Trả một mẫu: input_ids, attention_mask, nhãn lớp, nhãn dòng, cờ có giám sát dòng, trọng số nguồn.
+    # Trả một mẫu: input_ids, attention_mask, nhãn lớp, trọng số nguồn.
     def __getitem__(self, idx):
         return {
             "input_ids": self.enc["input_ids"][idx],
             "attention_mask": self.enc["attention_mask"][idx],
             "labels": self.labels[idx],
-            "line_labels": self.line_labels[idx],
-            "has_line_supervision": self.has_line_supervision[idx],
             "source_weight": self.source_weights[idx],
         }
 
 
-# Gom batch: pad input_ids / attention_mask / line_labels cùng độ dài.
+# Gom batch: pad input_ids / attention_mask cùng độ dài, kèm nhãn lớp và trọng số nguồn.
 class VulnDataCollatorV13:
-    """Collator động v13: Pad input_ids, attention_mask và line_labels đồng bộ."""
+    """Collator động v13: Pad input_ids, attention_mask."""
 
     # Lưu tokenizer (để biết pad_token_id).
     def __init__(self, tokenizer):
@@ -434,7 +379,6 @@ class VulnDataCollatorV13:
     # Pad và ghép các mẫu thành tensor batch.
     def __call__(self, features):
         labels = [f["labels"] for f in features]
-        has_sup = [f["has_line_supervision"] for f in features]
         src_weights = [f["source_weight"] for f in features]
 
         # Pad sequence tokens
@@ -444,23 +388,13 @@ class VulnDataCollatorV13:
             return_tensors="pt",
         )
 
-        # Pad line_labels theo max length của batch
-        max_len = batch["input_ids"].shape[1]
-        padded_lines = []
-        for f in features:
-            ll = f["line_labels"]
-            padded = ll + [0.0] * (max_len - len(ll))
-            padded_lines.append(padded[:max_len])
-
         batch["labels"] = torch.tensor(labels, dtype=torch.long)
-        batch["line_labels"] = torch.tensor(padded_lines, dtype=torch.float32)
-        batch["has_line_supervision"] = torch.tensor(has_sup, dtype=torch.float32)
         batch["source_weight"] = torch.tensor(src_weights, dtype=torch.float32)
         return batch
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# 3. FOCAL LOSS & DECOUPLED DUAL-HEAD ARCHITECTURE
+# 3. FOCAL LOSS
 # ══════════════════════════════════════════════════════════════════════════════
 
 # Focal Loss (Lin et al., 2017): FL = -(1 - p_t)^gamma * log(p_t), gamma = 2.0 -> giảm ảnh hưởng của mẫu dễ
@@ -499,71 +433,12 @@ class FocalLoss(nn.Module):
         return loss
 
 
-# Tạo line_head = Linear(5120, 1) độc lập và gắn forward hook vào score_head để lấy hidden state cuối
-# (không cần output_hidden_states=True -> tiết kiệm ~490 MB VRAM).
-def setup_line_head(model):
-    """Khởi tạo và gán line_head độc lập (nn.Linear(hidden_dim, 1)) vào model."""
-    score_head = None
-    for attr_path in ["score", "base_model.model.score", "base_model.score"]:
-        obj = model
-        try:
-            for part in attr_path.split("."):
-                obj = getattr(obj, part)
-            if hasattr(obj, "modules_to_save"):
-                score_head = obj.modules_to_save.get("default", None)
-                if score_head is not None:
-                    break
-            elif isinstance(obj, nn.Linear):
-                score_head = obj
-                break
-        except AttributeError:
-            continue
-
-    if score_head is not None:
-        target_device = score_head.weight.device
-        target_dtype = score_head.weight.dtype
-    else:
-        target_device = next(model.parameters()).device
-        target_dtype = torch.bfloat16
-
-    hidden_dim = model.config.hidden_size
-    line_head = nn.Linear(hidden_dim, 1, bias=True, dtype=target_dtype, device=target_device)
-    nn.init.xavier_uniform_(line_head.weight)
-    nn.init.zeros_(line_head.bias)
-
-    # Đảm bảo requires_grad = True
-    model.line_head = line_head
-
-    # Đăng ký Forward Hook trên score_head để lấy trực tiếp last_hidden_state
-    # TUYỆT ĐỐI KHÔNG CẦN output_hidden_states=True -> Tiết kiệm ngay ~490 MB VRAM!
-    # Hook lưu đầu vào của score_head (= hidden state lớp cuối) cho line_head dùng.
-    class LastHiddenHolder:
-        # Khởi tạo chỗ lưu hidden state.
-        def __init__(self):
-            self.val = None
-        # Hàm hook: lưu tensor đầu vào của score_head.
-        def __call__(self, module, inp, out):
-            if isinstance(inp, tuple) and len(inp) > 0:
-                self.val = inp[0]
-
-    holder = LastHiddenHolder()
-    if score_head is not None:
-        score_head.register_forward_hook(holder)
-    model.last_hidden_holder = holder
-
-    logger.info(
-        f"✅ Đã khởi tạo Decoupled line_head: Linear({hidden_dim}, 1) tại {target_device} "
-        f"với dtype={target_dtype} (Hook bắt last_hidden tiết kiệm 490MB VRAM)"
-    )
-    return model
-
-
 # ══════════════════════════════════════════════════════════════════════════════
 # 4. MODEL LOADING & QLORA (MULTI-GPU 32GB VRAM)
 # ══════════════════════════════════════════════════════════════════════════════
 
 # Nạp Qwen2.5-Coder-14B-Instruct dạng AutoModelForSequenceClassification (2 lớp), lượng tử 4-bit NF4 (QLoRA),
-# FlashAttention-2, chia layer qua 2 GPU; gắn LoRA r=64, alpha=128 lên 7 projection; gradient checkpointing; line_head.
+# FlashAttention-2, chia layer qua 2 GPU; gắn LoRA r=64, alpha=128 lên 7 projection; gradient checkpointing.
 def load_model_and_tokenizer():
     """
     Nạp Qwen2.5-Coder-14B-Instruct:
@@ -657,9 +532,6 @@ def load_model_and_tokenizer():
     model = get_peft_model(model, lora_config)
     model.print_trainable_parameters()
 
-    # Thiết lập Decoupled line_head riêng biệt
-    model = setup_line_head(model)
-
     model.is_parallelizable = True
     model.model_parallel = True
 
@@ -673,7 +545,7 @@ def load_model_and_tokenizer():
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# 5. CUSTOM TRAINER V13 VỚI FOCAL LOSS & DUAL-HEAD LINE GUIDANCE
+# 5. CUSTOM TRAINER V13 VỚI FOCAL LOSS
 # ══════════════════════════════════════════════════════════════════════════════
 
 # Lấy mảng logits từ output dự đoán của Trainer.
@@ -735,12 +607,11 @@ class ClearCacheCallback(transformers.TrainerCallback):
             torch.cuda.empty_cache()
 
 
-# Trainer tuỳ biến: Loss tổng = FocalLoss phân loại x trọng số nguồn + 0.20 x loss line_head (chỉ trên mẫu có nhãn dòng);
-# dùng sampler cân bằng lớp.
-class MaskedLineGuidanceTrainerV13(Trainer):
+# Trainer tuỳ biến: Loss = FocalLoss phân loại x trọng số nguồn (trung bình trên batch); dùng sampler cân bằng lớp.
+class FocalLossTrainerV13(Trainer):
     """
     Custom Trainer v13:
-      Total Loss = Loss_cls (Focal Loss x Source Weight) + AUX_LINE_WEIGHT * Loss_line_head
+      Loss = Loss_cls (Focal Loss x Source Weight)
     """
 
     # Tạo hàm FocalLoss (gamma, label smoothing).
@@ -771,73 +642,22 @@ class MaskedLineGuidanceTrainerV13(Trainer):
             generator=generator,
         )
 
-    # Tính loss: forward -> focal loss từng mẫu x trọng số nguồn -> trung bình; khi train và có nhãn dòng thì cộng
-    # loss BCE của line_head trên các token (có mask).
+    # Tính loss: forward -> focal loss từng mẫu x trọng số nguồn -> trung bình.
     def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
-        line_labels = inputs.pop("line_labels", None)
-        has_line_supervision = inputs.pop("has_line_supervision", None)
         source_weight = inputs.pop("source_weight", None)
-
-        is_train = model.training
-        need_line_loss = (
-            is_train
-            and line_labels is not None
-            and has_line_supervision is not None
-            and (has_line_supervision.sum() > 0)
-            and AUX_LINE_WEIGHT > 0
-        )
 
         # Forward pass: TUYỆT ĐỐI KHÔNG lưu 48 tầng hidden states trung gian (tiết kiệm ~490 MB VRAM)
         outputs = model(**inputs, output_hidden_states=False)
 
-        # 1. Phân loại toàn hàm với Focal Loss
+        # Phân loại toàn hàm với Focal Loss
         raw_logits = outputs.logits  # [batch_size, 2]
         cls_loss_per_sample = self.focal_loss_fn(raw_logits, inputs["labels"])  # [batch_size]
 
         if source_weight is not None:
             weights = source_weight.to(cls_loss_per_sample.device)
-            cls_loss = (cls_loss_per_sample * weights).mean()
+            total_loss = (cls_loss_per_sample * weights).mean()
         else:
-            cls_loss = cls_loss_per_sample.mean()
-
-        total_loss = cls_loss
-
-        # 2. Định vị dòng lỗi với Decoupled line_head (Lấy last_hidden từ Hook)
-        if need_line_loss:
-            holder = getattr(model, "last_hidden_holder", None)
-            if holder is None and hasattr(model, "base_model"):
-                holder = getattr(model.base_model, "last_hidden_holder", None)
-            last_hidden = holder.val if holder is not None else None
-
-            # Fallback an toàn nếu hook chưa có giá trị
-            if last_hidden is None and hasattr(outputs, "hidden_states") and outputs.hidden_states:
-                last_hidden = outputs.hidden_states[-1]
-
-            # Tìm line_head
-            line_head = getattr(model, "line_head", None)
-            if line_head is None and hasattr(model, "base_model"):
-                line_head = getattr(model.base_model, "line_head", None)
-
-            if line_head is not None and last_hidden is not None:
-                token_logits = line_head(last_hidden.to(line_head.weight.dtype)).squeeze(-1).float()  # [batch, seq]
-                att_mask = inputs.get("attention_mask", torch.ones_like(line_labels)).float().to(token_logits.device)
-                target_labels = line_labels.to(token_logits.device)
-
-                # Binary Cross Entropy cho từng token
-                bce_fn = nn.BCEWithLogitsLoss(reduction="none")
-                per_token_loss = bce_fn(token_logits, target_labels)  # [batch, seq]
-
-                token_counts = att_mask.sum(dim=-1).clamp(min=1.0)
-                sample_line_loss = (per_token_loss * att_mask).sum(dim=-1) / token_counts  # [batch]
-
-                mask_m = has_line_supervision.to(sample_line_loss.device)
-                num_supervised = mask_m.sum().clamp(min=1.0)
-                aux_line_loss = (sample_line_loss * mask_m).sum() / num_supervised
-
-                total_loss = cls_loss + AUX_LINE_WEIGHT * aux_line_loss
-
-            if holder is not None:
-                holder.val = None
+            total_loss = cls_loss_per_sample.mean()
 
         if return_outputs:
             clean_output = transformers.modeling_outputs.SequenceClassifierOutput(
@@ -847,7 +667,7 @@ class MaskedLineGuidanceTrainerV13(Trainer):
             return (total_loss, clean_output)
         return total_loss
 
-    # Khi đánh giá: bỏ các trường phụ (line_labels, source_weight) rồi dùng prediction_step chuẩn, chỉ trả logits phân loại.
+    # Khi đánh giá: bỏ trường phụ source_weight rồi dùng prediction_step chuẩn, chỉ trả logits phân loại.
     def prediction_step(
         self,
         model: nn.Module,
@@ -858,7 +678,7 @@ class MaskedLineGuidanceTrainerV13(Trainer):
         eval_inputs = {
             k: v
             for k, v in inputs.items()
-            if k not in ("line_labels", "has_line_supervision", "source_weight")
+            if k != "source_weight"
         }
         loss, logits, labels = super().prediction_step(
             model,
@@ -1070,8 +890,8 @@ def run_smoke_tests(model, tokenizer, threshold):
 # ══════════════════════════════════════════════════════════════════════════════
 
 # [QUY TRÌNH HUẤN LUYỆN] 1) nạp dữ liệu -> 2) nạp model + tokenizer -> 3) dựng dataset train/val/test ->
-# 4) train với MaskedLineGuidanceTrainerV13 -> 5) dò ngưỡng trên val -> 6) đánh giá trên test (tổng, theo nguồn,
-# riêng contract thực tế) -> 7) smoke test -> 8) lưu adapter + line_head.pt + threshold_config.json.
+# 4) train với FocalLossTrainerV13 -> 5) dò ngưỡng trên val -> 6) đánh giá trên test (tổng, theo nguồn,
+# riêng contract thực tế) -> 7) smoke test -> 8) lưu adapter + threshold_config.json.
 def main():
     start_time = time.time()
     print_banner()
@@ -1084,8 +904,8 @@ def main():
     # ─── 2. Load model & tokenizer ───
     model, tokenizer = load_model_and_tokenizer()
 
-    # ─── 3. Tokenize & build datasets v13 (MAX_LEN = 2048) ───
-    logger.info("Đang tokenize 3 tập v13 (train/val/test) kèm nhãn dòng lỗi và source weight...")
+    # ─── 3. Tokenize & build datasets v13 (MAX_LEN = 1024) ───
+    logger.info("Đang tokenize 3 tập v13 (train/val/test) kèm source weight...")
     train_weights = (
         build_class_label_weights(splits["train"])
         if USE_CLASS_BALANCED_SAMPLER
@@ -1115,7 +935,7 @@ def main():
         trainer_kwargs["processing_class"] = tokenizer
     else:
         trainer_kwargs["tokenizer"] = tokenizer
-    trainer = MaskedLineGuidanceTrainerV13(**trainer_kwargs)
+    trainer = FocalLossTrainerV13(**trainer_kwargs)
 
     # Ngăn Trainer tự ý wrap DataParallel khi đã dùng device_map="auto"
     trainer.args._n_gpu = 1
@@ -1136,7 +956,6 @@ def main():
     logger.info(f"  Effective BS   : {TRAIN_BS * GRAD_ACCUM}")
     logger.info(f"  MAX_LEN        : {MAX_LEN} tokens")
     logger.info(f"  LoRA rank      : {LORA_R}")
-    logger.info(f"  Aux Line λ     : {AUX_LINE_WEIGHT}")
     logger.info(f"  Focal Gamma    : {FOCAL_GAMMA}")
     logger.info(sep)
 
@@ -1254,14 +1073,6 @@ def main():
     trainer.save_model(SAVE_DIR)
     tokenizer.save_pretrained(SAVE_DIR)
 
-    # Lưu thêm trọng số line_head riêng biệt
-    line_head = getattr(model, "line_head", None)
-    if line_head is None and hasattr(model, "base_model"):
-        line_head = getattr(model.base_model, "line_head", None)
-    if line_head is not None:
-        torch.save(line_head.state_dict(), os.path.join(SAVE_DIR, "line_head.pt"))
-        logger.info(f"✅ Đã lưu trọng số line_head tại: {os.path.join(SAVE_DIR, 'line_head.pt')}")
-
     threshold_config = {
         "best_threshold": float(best_threshold),
         "threshold_objective": THRESHOLD_OBJECTIVE,
@@ -1279,9 +1090,8 @@ def main():
             "fn": int(fn),
             "tp": int(tp),
         },
-        "train_mode": "Qwen2.5-Coder-14B-Instruct v13 Quality-First (Focal Loss + Decoupled Line Head + Multi-GPU)",
+        "train_mode": "Qwen2.5-Coder-14B-Instruct v13 Quality-First (Focal Loss + Binary Classification + Multi-GPU)",
         "dataset": DATA_FILENAME,
-        "aux_line_weight": AUX_LINE_WEIGHT,
         "focal_gamma": FOCAL_GAMMA,
         "source_weights": SOURCE_WEIGHT_MAP,
         "model_name": "qwen25-v13-14b-detector-final",

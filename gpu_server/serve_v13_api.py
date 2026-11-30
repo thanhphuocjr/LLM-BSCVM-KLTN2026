@@ -8,8 +8,8 @@ gpu_server/kaggle_kernel.py (điều khiển từ máy local bằng scripts/kagg
 
 Kiến trúc "All-in-One":
   - Dùng chung 1 instance mô hình Qwen2.5-Coder-14B-Instruct trong VRAM (~8.5GB).
-  - POST /api/v1/detect   (Phase 1C, chấm lại bản vá ở Phase 5): LoRA v13 + score head + line_head,
-    phân loại nhị phân, xác suất theo ngưỡng tau = 0.700.
+  - POST /api/v1/detect   (Phase 1C, chấm lại bản vá ở Phase 5): LoRA v13 + score head,
+    chỉ phân loại nhị phân cấp hàm (Safe/Vulnerable), xác suất theo ngưỡng tau = 0.700.
   - POST /api/v1/generate (Phase 2 Advisor, 3 Assessor, 4 Fixer): tắt adapter, dùng model Instruct gốc.
   - GET  /api/v1/health   trạng thái server, GPU, VRAM, dtype tính toán.
   - POST /api/v1/shutdown chỉ bật khi SERVER_GPU_ALLOW_SHUTDOWN=1 (Kaggle): tắt server để trả quota GPU.
@@ -22,7 +22,6 @@ Cổng mặc định: 6868
 from __future__ import annotations
 
 import argparse
-import bisect
 import contextlib
 import json
 import logging
@@ -32,7 +31,7 @@ import signal
 import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 import torch
 import torch.nn as nn
@@ -81,7 +80,7 @@ class DetectRequest(BaseModel):
     threshold: Optional[float] = Field(default=DEFAULT_THRESHOLD, description="Vulnerability classification threshold")
 
 
-# Kết quả detect: verdict, P(vulnerable), P(safe), ngưỡng, điểm từng dòng (line_scores), thời gian.
+# Kết quả detect: verdict, P(vulnerable), P(safe), ngưỡng, thời gian.
 class DetectResponse(BaseModel):
     status: str = "ok"
     verdict: str
@@ -89,7 +88,6 @@ class DetectResponse(BaseModel):
     vulnerable_probability: float
     safe_probability: float
     threshold: float
-    line_scores: Optional[List[float]] = None
     elapsed_ms: float
 
 
@@ -143,16 +141,15 @@ async def require_api_key(request: Request, call_next):
 GPU_LOCK = threading.Lock()
 
 # ─── Global Model State ───
-# Giữ MỘT bản model duy nhất trong VRAM: Qwen2.5-Coder-14B-Instruct 4-bit + LoRA v13 + score_head (phân loại)
-# + line_head (điểm từng dòng). Dùng chung cho cả detect (bật LoRA) và generate (tắt LoRA) -> chỉ tốn ~8.5 GB VRAM.
+# Giữ MỘT bản model duy nhất trong VRAM: Qwen2.5-Coder-14B-Instruct 4-bit + LoRA v13 + score_head (phân loại).
+# Dùng chung cho cả detect (bật LoRA) và generate (tắt LoRA) -> chỉ tốn ~8.5 GB VRAM.
 class ModelContainer:
-    # Khởi tạo trạng thái rỗng (thiết bị, tokenizer, model, các head, ngưỡng), is_ready=False.
+    # Khởi tạo trạng thái rỗng (thiết bị, tokenizer, model, score_head, ngưỡng), is_ready=False.
     def __init__(self):
         self.device = "cuda:0" if torch.cuda.is_available() else "cpu"
         self.tokenizer = None
         self.causal_model = None
         self.score_head = None
-        self.line_head = None
         self.base_model_name = DEFAULT_BASE_MODEL
         self.adapter_dir = DEFAULT_ADAPTER_DIR
         self.best_threshold = DEFAULT_THRESHOLD
@@ -162,7 +159,7 @@ class ModelContainer:
 
     # Nạp model khi server khởi động: đọc ngưỡng từ threshold_config.json -> tokenizer -> backbone 4-bit NF4 -> gắn LoRA
     # -> đọc score_head từ adapter_model.safetensors (KHÔNG có thì từ chối khởi động, tránh head ngẫu nhiên)
-    # -> line_head.pt nếu có -> is_ready=True.
+    # -> is_ready=True.
     def load(self, base_model_name: str = DEFAULT_BASE_MODEL, adapter_dir: Path = DEFAULT_ADAPTER_DIR,
              dtype_name: str = DEFAULT_DTYPE, multi_gpu: bool = DEFAULT_MULTI_GPU):
         start_t = time.time()
@@ -259,17 +256,6 @@ class ModelContainer:
             )
         self.score_head.eval()
 
-        # 5. Line head nếu có
-        line_head_file = self.adapter_dir / "line_head.pt"
-        if line_head_file.exists():
-            try:
-                self.line_head = nn.Linear(hidden_size, 1).to(self.device)
-                self.line_head.load_state_dict(torch.load(str(line_head_file), map_location=self.device))
-                self.line_head.eval()
-                logger.info(f"  • Đã nạp thành công line_head từ {line_head_file}")
-            except Exception as e:
-                logger.warning(f"Could not load line_head.pt: {e}")
-
         self.is_ready = True
         elapsed = time.time() - start_t
         logger.info(f"✅ KHỞI ĐỘNG XONG MÔ HÌNH V13 TRONG {elapsed:.1f}s! ĐÃ SẴN SÀNG PHỤC VỤ API.")
@@ -321,8 +307,8 @@ def health_check():
 
 
 # [PHASE 1C trên server] POST /api/v1/detect: ghép INSTRUCTION_PROMPT + mã (giống hệt lúc train), cắt MAX_LEN token,
-# forward lấy hidden state của token CUỐI -> score_head -> softmax -> P(vulnerable); line_head -> xác suất từng token
-# -> gộp về từng dòng mã (qua offset của tokenizer). verdict = Vulnerable nếu P >= ngưỡng. Dùng GPU_LOCK (1 request/lần).
+# forward lấy hidden state của token CUỐI -> score_head -> softmax -> P(vulnerable).
+# verdict = Vulnerable nếu P >= ngưỡng. Chỉ phân loại cả hàm, không chấm từng dòng. Dùng GPU_LOCK (1 request/lần).
 @app.post("/api/v1/detect", response_model=DetectResponse)
 def detect_vulnerability(req: DetectRequest):
     if not CONTAINER.is_ready:
@@ -333,16 +319,13 @@ def detect_vulnerability(req: DetectRequest):
     input_text = f"{INSTRUCTION_PROMPT}{code}"
 
     with GPU_LOCK, torch.no_grad():
-        encoded = CONTAINER.tokenizer(
+        inputs = CONTAINER.tokenizer(
             input_text,
             truncation=True,
             max_length=MAX_LEN,
             add_special_tokens=True,
-            return_offsets_mapping=True,
             return_tensors="pt",
-        )
-        offsets = encoded.pop("offset_mapping")[0].tolist()
-        inputs = encoded.to(CONTAINER.device)
+        ).to(CONTAINER.device)
 
         # Forward pass qua CausalLM với output_hidden_states=True
         outputs = CONTAINER.causal_model(**inputs, output_hidden_states=True, return_dict=True)
@@ -350,7 +333,7 @@ def detect_vulnerability(req: DetectRequest):
 
         # Single unpadded sequence: the pooled token is the last one, as in training.
         last_token_idx = inputs["input_ids"].shape[-1] - 1
-        # Nhiều GPU: hidden state cuối nằm ở GPU cuối, đưa về GPU của các head (1 GPU: không đổi gì).
+        # Nhiều GPU: hidden state cuối nằm ở GPU cuối, đưa về GPU của score_head (1 GPU: không đổi gì).
         last_hidden = hidden_states[0, last_token_idx].unsqueeze(0).to(CONTAINER.device)
         logits = CONTAINER.score_head(last_hidden.float())
         probs = torch.softmax(logits, dim=-1)[0]
@@ -360,27 +343,6 @@ def detect_vulnerability(req: DetectRequest):
             # NaN (tràn số fp16 trên T4) so với ngưỡng luôn False -> âm thầm thành "Safe"; báo lỗi để detector ra Inconclusive.
             raise HTTPException(status_code=500, detail=f"Detector trả điểm không hợp lệ ({prob_vuln}) với dtype "
                                 f"{CONTAINER.dtype_name}; hãy khởi động lại server với --dtype bf16.")
-
-        # Line scores: map each token back to its source line through the tokenizer
-        # offsets (same alignment as the line labels used in training).
-        line_scores = None
-        if CONTAINER.line_head is not None:
-            try:
-                token_probs = torch.sigmoid(CONTAINER.line_head(hidden_states.to(CONTAINER.device).float()).squeeze(-1))[0].tolist()
-                prefix_len = len(INSTRUCTION_PROMPT)
-                line_starts = [0]
-                for index, char in enumerate(code):
-                    if char == "\n":
-                        line_starts.append(index + 1)
-                line_scores = [0.0] * len(line_starts)
-                for probability, (start, end) in zip(token_probs, offsets):
-                    if end <= start or start < prefix_len:
-                        continue
-                    position = start - prefix_len
-                    line = max(0, bisect.bisect_right(line_starts, position) - 1)
-                    line_scores[line] = max(line_scores[line], round(float(probability), 4))
-            except Exception as e:
-                logger.warning(f"Line head error: {e}")
 
     threshold = req.threshold if req.threshold is not None else CONTAINER.best_threshold
     verdict = "Vulnerable" if prob_vuln >= threshold else "Safe"
@@ -393,7 +355,6 @@ def detect_vulnerability(req: DetectRequest):
         vulnerable_probability=round(prob_vuln, 6),
         safe_probability=round(prob_safe, 6),
         threshold=threshold,
-        line_scores=line_scores,
         elapsed_ms=round(elapsed, 2),
     )
 

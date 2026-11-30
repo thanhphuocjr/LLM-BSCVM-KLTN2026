@@ -797,7 +797,7 @@ class TestV13DetectorIntegration(unittest.TestCase):
 
     # Các file adapter v13 bắt buộc tồn tại và không rỗng.
     def test_v13_adapter_files_present(self):
-        for expected in ("adapter_model.safetensors", "adapter_config.json", "threshold_config.json", "line_head.pt"):
+        for expected in ("adapter_model.safetensors", "adapter_config.json", "threshold_config.json"):
             path = DETECTOR_ADAPTER_DIR / expected
             self.assertTrue(path.exists(), f"Missing required v13 file: {expected}")
             self.assertGreater(path.stat().st_size, 0)

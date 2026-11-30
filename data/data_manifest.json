@@ -1,8 +1,8 @@
 {
   "created_at": "2026-11-04T03:34:48+00:00",
   "root": ".",
-  "file_count": 47418,
-  "total_bytes": 1603079555,
+  "file_count": 47417,
+  "total_bytes": 1603067342,
   "files": [
     {
       "path": "data/detector_dataset/final-dataset-v12-train.json",
@@ -68,11 +68,6 @@
       "path": "models/qwen25-v13-14b-detector-final/chat_template.jinja",
       "bytes": 2507,
       "sha256": "cd8e9439f0570856fd70470bf8889ebd8b5d1107207f67a5efb46e342330527f"
-    },
-    {
-      "path": "models/qwen25-v13-14b-detector-final/line_head.pt",
-      "bytes": 12213,
-      "sha256": "a3374a14c3839d6a598a8b72303092084937bac819f290dc09f263bda9e3a3aa"
     },
     {
       "path": "models/qwen25-v13-14b-detector-final/threshold_config.json",

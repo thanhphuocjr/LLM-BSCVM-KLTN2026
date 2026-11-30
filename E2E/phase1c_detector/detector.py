@@ -1,4 +1,4 @@
-"""Phase 1C - detector Qwen2.5-Coder-14B + LoRA v13: P(vulnerable) cho từng hàm qua GPU server (fail-closed)."""
+"""Phase 1C - detector Qwen2.5-Coder-14B + LoRA v13: chỉ phân loại, P(vulnerable) cho từng hàm qua GPU server."""
 
 from E2E.common.gpu_client import detect_via_server
 from E2E.phase0_parsing.code_units import CodeUnit
@@ -36,5 +36,5 @@ def score_units_via_server(units: list[CodeUnit], threshold: float, server_url: 
                             "error": f"{type(error).__name__}: {error}"})
             continue
         results.append({**base, "status": "ok", "label": "Vulnerable" if probability >= threshold else "Safe",
-                        "vulnerability_probability": round(probability, 4), "line_scores": response.get("line_scores")})
+                        "vulnerability_probability": round(probability, 4)})
     return results
