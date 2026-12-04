@@ -9,8 +9,14 @@ data/
 ├── knowledge_base/                 CƠ SỞ TRI THỨC LỖ HỔNG (dùng chung qua E2E/common/knowledge_base.py: 1B, 2, 3, 4)
 │   ├── source/                     đầu vào của bước xây dựng
 │   │   ├── final-vulnerability-knowledge.json   hàm lỗi + SWC + nguyên nhân + bản vá (DAppSCAN, iAudit, kaggle_ds2)
+│   │   ├── final-vulnerability-knowledge.no_iaudit_test326_dappscan.json  như dòng dưới + 1.030 hàm lỗi DAppSCAN (NGUỒN ĐANG DÙNG)
+│   │   ├── final-vulnerability-knowledge.no_iaudit_test326.json  bỏ 346 dòng trùng 326 hàm iAudit test của detector
+│   │   ├── final-vulnerability-knowledge.no_solodit_test.json   bỏ 728 dòng trùng split test gốc của Solodit (không dùng)
 │   │   └── baseline_taxonomy.json               mô tả / cách khắc phục chuẩn của 37 SWC (SWC Registry)
-│   └── built/                      đầu ra của E2E.phase1b_rag.build_knowledge_base, pipeline đọc khi chạy
+│   ├── built_no_iaudit_test326_dappscan/  KB PIPELINE ĐANG ĐỌC (config.KNOWLEDGE_BASE_DIR): 12,741 ca, + DAppSCAN (chỉ SWC + dòng lỗi)
+│   ├── built_no_iaudit_test326/    11,720 ca lỗi, không chứa 326 hàm iAudit test (không DAppSCAN)
+│   ├── built_no_solodit_test/      11,434 ca, không chứa split test gốc của Solodit (không dùng)
+│   └── built/                      KB đầy đủ cũ (11,869 ca, chứa cả các hàm test), giữ để đối chiếu
 │       ├── knowledge_items.json    11,869 ca lỗi có thể truy hồi
 │       ├── swc_registry.json       37 SWC kèm bằng chứng từ dataset
 │       ├── swc_vectorizer.joblib   TF-IDF (char 3-5 gram)
@@ -24,6 +30,12 @@ data/
 ├── smartbugs_wild/                 47,398 contract SmartBugs-Wild đã bỏ comment (+ LICENSE, README gốc)
 │                                   đầu vào của VÒNG 1; 3 contract dùng trong tests/test_benchmark_regression.py
 ├── solodit_eval/                   iaudit_solodit.jsonl — tập đánh giá benchmark 9 công cụ
+│                                   split_kb_solodit_test.py: tách 650 hàm test Solodit khỏi KB (trùng nguyên văn hoặc lồng nhau
+│                                   >= 80 ký tự) -> kb_removed_solodit_test.json + build built_no_solodit_test/, tự kiểm tra rò rỉ
+│                                   split_kb_iaudit_test326.py: 326 hàm iAudit test của detector (129 Vuln / 197 Safe) -> 
+│                                   iaudit_test326/{test326_ground_truth,kb_removed,split_manifest}.json + build built_no_iaudit_test326/
+│                                   add_dappscan_to_kb.py: + 1.030 hàm lỗi DAppSCAN (SWC + dòng lỗi, không có cách sửa) ->
+│                                   built_no_iaudit_test326_dappscan/ (registry chung của SWC không bị DAppSCAN lấn át)
 │
 └── results/                        KẾT QUẢ CHẠY
     ├── detector_v13_training/      log lần train v13 cuối (chỉ số test của detector)

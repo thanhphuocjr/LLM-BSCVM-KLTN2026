@@ -8,9 +8,12 @@ E2E_ROOT = Path(__file__).resolve().parent
 # Dữ liệu (chỉ có trên máy local, xem data/README.md)
 DATA_DIR = PROJECT_ROOT / "data"
 KNOWLEDGE_SOURCE_DIR = DATA_DIR / "knowledge_base" / "source"
-VULNERABILITY_KNOWLEDGE_PATH = KNOWLEDGE_SOURCE_DIR / "final-vulnerability-knowledge.json"
+# KB đã loại 326 hàm iAudit thuộc split test của detector (data/solodit_eval/split_kb_iaudit_test326.py) + thêm 1.030
+# hàm lỗi DAppSCAN (data/solodit_eval/add_dappscan_to_kb.py); bản không DAppSCAN: *.no_iaudit_test326.json ->
+# built_no_iaudit_test326/; bản đầy đủ cũ: final-vulnerability-knowledge.json -> built/
+VULNERABILITY_KNOWLEDGE_PATH = KNOWLEDGE_SOURCE_DIR / "final-vulnerability-knowledge.no_iaudit_test326_dappscan.json"
 BASELINE_TAXONOMY_PATH = KNOWLEDGE_SOURCE_DIR / "baseline_taxonomy.json"
-KNOWLEDGE_BASE_DIR = DATA_DIR / "knowledge_base" / "built"
+KNOWLEDGE_BASE_DIR = DATA_DIR / "knowledge_base" / "built_no_iaudit_test326_dappscan"
 SMARTBUGS_WILD_DIR = DATA_DIR / "smartbugs_wild"
 RESULTS_DIR = DATA_DIR / "results"
 RUNS_DIR = RESULTS_DIR / "audit_runs"

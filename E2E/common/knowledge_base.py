@@ -26,9 +26,9 @@ def _add_unique(bucket: list[str], value) -> None:
         bucket.append(text)
 
 
-# KB: 37 mục SWC (swc_registry.json) + 11,869 ca lỗi (knowledge_items.json) + vectorizer / ma trận TF-IDF đã build.
+# KB: 37 mục SWC (swc_registry.json) + 12,741 ca lỗi (knowledge_items.json) + vectorizer / ma trận TF-IDF đã build.
 class KnowledgeBase:
-    # Nạp artifact trong data/knowledge_base/built/, chuẩn hoá + chuyển vị ma trận một lần, chỉ mục SWC -> các dòng.
+    # Nạp artifact trong KNOWLEDGE_BASE_DIR (built_no_iaudit_test326_dappscan/), chuẩn hoá + chuyển vị ma trận một lần, chỉ mục SWC -> các dòng.
     def __init__(self, store_dir: str | Path = KNOWLEDGE_BASE_DIR) -> None:
         store_dir = Path(store_dir)
         self.registry = {swc: record for record in read_json(store_dir / "swc_registry.json")

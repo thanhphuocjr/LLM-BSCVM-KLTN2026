@@ -233,7 +233,7 @@ Công cụ ngoài cần cài: `solc-select` cùng các bản `solc` cần dùng,
 
 | Bước | Lệnh | Đầu vào → đầu ra |
 |---|---|---|
-| Xây kho tri thức | `.venv/bin/python -m E2E.phase1b_rag.build_knowledge_base` | `data/knowledge_base/source/` → `built/`, tất định từng byte |
+| Xây kho tri thức | `.venv/bin/python -m E2E.phase1b_rag.build_knowledge_base` | `data/knowledge_base/source/` → `built_no_iaudit_test326_dappscan/` (KB không chứa 326 hàm iAudit test của detector, có thêm DAppSCAN), tất định từng byte |
 | Huấn luyện detector | trên server: `cd ~/server_train && bash setup.sh && bash run_train.sh` | `data/detector_dataset/` → adapter v13; `./scripts/gpu_server.sh pull` kéo về `models/` |
 
 ---
