@@ -9,7 +9,7 @@ Hệ thống kiểm toán hợp đồng thông minh Solidity, phát triển từ
 
 | Tài nguyên | Liên kết |
 |---|---|
-| Mã nguồn hệ thống | repo này |
+| Mã nguồn hệ thống | [thanhphuocjr/LLM-BSCVM](https://github.com/thanhphuocjr/LLM-BSCVM) |
 | Thực nghiệm chọn mô hình: script, log huấn luyện, kết quả chạy hệ thống, đánh giá giám khảo | [thanhphuocjr/Experience_KLTN2026](https://github.com/thanhphuocjr/Experience_KLTN2026) |
 | Toàn bộ dữ liệu: tập huấn luyện, kho tri thức, tập chấm giám khảo, hợp đồng SmartBugs-Wild | [ntpjr/SmartContractDataset_KLTN2026](https://huggingface.co/datasets/ntpjr/SmartContractDataset_KLTN2026) |
 
@@ -29,33 +29,6 @@ Hệ thống kiểm toán hợp đồng thông minh Solidity, phát triển từ
 ---
 
 ## 1. Kiến trúc
-
-```mermaid
-flowchart TB
-    SOL[/"Hợp đồng .sol"/] --> P0["Tách hàm: code unit + SHA-256"]
-
-    subgraph KENH["Ba kênh phát hiện"]
-        direction LR
-        A["1A · Phân tích tĩnh<br/>bộ luật + tín hiệu SWC + Slither"]
-        B["1B · RAG<br/>truy hồi 11.869 ca lỗi"]
-        C["1C · Detector Qwen v13<br/>P(vulnerable) mỗi hàm"]
-    end
-
-    P0 --> A & B & C
-    A & B & C --> F{{"Hợp nhất theo từng phát hiện"}}
-
-    subgraph AGENT["Tác tử LLM: Qwen2.5-Coder-14B"]
-        direction LR
-        AD["2 · Advisor<br/>thẩm định, nguyên nhân"] --> AS["3 · Assessor<br/>CVSS v3.1"] --> FX["4 · Fixer<br/>vá từng hàm"]
-    end
-
-    F --> AD
-    FX --> V["5 · Verifier<br/>solc + Slither + static + AST + detector chấm lại"]
-    V -- "chưa đạt: phản hồi, tối đa 2 lượt" --> FX
-    V --> R["6 · Reporter: Markdown / HTML / PDF"]
-
-    KB[("Kho tri thức<br/>37 loại SWC")] -.-> B & AD & AS & FX
-```
 
 | Bước | Vai trò | Mã nguồn |
 |---|---|---|
@@ -250,7 +223,7 @@ python3.12 -m venv .venv
 cp .env.example .env
 ```
 
-Trong `.env`, điền `SERVER_GPU_URL` của GPU server, hoặc chạy `scripts/kaggle_server.py setup` nếu dùng Kaggle.
+Trong `.env`, điền `SERVER_GPU_URL` (và `GPU_SSH_*` nếu điều khiển server riêng qua SSH), hoặc chạy `scripts/kaggle_server.py setup` nếu dùng Kaggle. Địa chỉ server, API key và token chỉ nằm trong `.env`; `.env.example` chỉ chứa giá trị mẫu.
 
 Công cụ ngoài cần cài: `solc-select` cùng các bản `solc` cần dùng, và `slither-analyzer`.
 
@@ -277,7 +250,7 @@ Công cụ ngoài cần cài: `solc-select` cùng các bản `solc` cần dùng,
 ./scripts/gpu_server.sh deploy
 ```
 
-`deploy` đẩy `gpu_server/` và dataset lên server, rồi khởi động lại. Địa chỉ server lấy từ biến `SERVER_IP`.
+`deploy` đẩy `gpu_server/` và dataset lên server, rồi khởi động lại. Địa chỉ SSH của server lấy từ `GPU_SSH_USER`, `GPU_SSH_HOST`, `GPU_SSH_PORT` trong `.env`.
 
 **GPU server trên Kaggle.** Cùng `serve_v13_api.py`, chạy trên hai GPU T4 của Kaggle và được điều khiển hoàn toàn từ máy local. Máy local gọi qua tunnel bằng `SERVER_GPU_URL` và `SERVER_GPU_API_KEY` trong `.env`.
 
