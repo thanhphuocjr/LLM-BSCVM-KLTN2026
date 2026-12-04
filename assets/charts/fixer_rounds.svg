@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 260" width="760" height="260" role="img" aria-labelledby="t d"><title id="t">Sửa lỗ hổng trên SmartBugs-Wild</title><desc id="d">Tỉ lệ hàm an toàn tăng từ 66,7% sau lượt thứ nhất lên 75,8% sau hai lượt.</desc>
+<style>
+  text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #191919; }
+  .t2 { fill: #666666; }
+  .title { font-size: 16px; font-weight: 600; }
+  .sub { font-size: 12.5px; }
+  .lbl { font-size: 13px; }
+  .val { font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .tick { font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .in { font-size: 12px; font-weight: 600; fill: #ffffff; }
+  .grid { stroke: #e7e7e7; stroke-width: 1; }
+  .axis { stroke: #c2c2c2; stroke-width: 1; }
+  .s1 { fill: #257de0; } .s2 { fill: #f47230; } .s3 { fill: #00b894; }
+  .s4 { fill: #f2a600; } .s5 { fill: #ee7fac; }
+  .l1 { stroke: #257de0; } .l2 { stroke: #f47230; }
+  .soft { fill: #84b9f3; } .deep { fill: #1b64be; }
+  .gap { stroke: #ffffff; stroke-width: 2; }
+  .mk { stroke: #ffffff; stroke-width: 2; }
+  @media (prefers-color-scheme: dark) {
+    text { fill: #efefef; }
+    .t2 { fill: #9c9c9c; }
+    .in { fill: #ffffff; }
+    .grid { stroke: #303030; }
+    .axis { stroke: #474747; }
+    .s1 { fill: #338ced; } .s2 { fill: #e76624; } .s3 { fill: #00a888; }
+    .s4 { fill: #d28e05; } .s5 { fill: #e24d8b; }
+    .l1 { stroke: #338ced; } .l2 { stroke: #e76624; }
+    .soft { fill: #1757ac; } .deep { fill: #519ced; }
+    .gap { stroke: #0d1117; }
+    .mk { stroke: #0d1117; }
+  }
+</style>
+<text class="title" x="0" y="22">Sửa lỗ hổng trên SmartBugs-Wild</text>
+<text class="sub t2" x="0" y="44">Trạng thái của 1.897 hàm có lỗ hổng thật theo giám khảo Claude</text>
+<rect class="s1" x="0" y="62" width="12" height="12" rx="2"/>
+<text class="lbl t2" x="18" y="72">An toàn</text>
+<rect class="s2" x="250" y="62" width="12" height="12" rx="2"/>
+<text class="lbl t2" x="268" y="72">Khắc phục một phần</text>
+<rect class="s3" x="500" y="62" width="12" height="12" rx="2"/>
+<text class="lbl t2" x="518" y="72">Chưa khắc phục</text>
+<rect class="s4" x="0" y="84" width="12" height="12" rx="2"/>
+<text class="lbl t2" x="18" y="94">Đã khắc phục, sinh lỗi mới</text>
+<rect class="s5" x="250" y="84" width="12" height="12" rx="2"/>
+<text class="lbl t2" x="268" y="94">Xác định lại là báo động giả</text>
+<text class="lbl" x="138" y="151.5" text-anchor="end">Sau lượt thứ nhất</text>
+<rect class="s1 gap" x="150.0" y="130" width="400.1" height="34"/>
+<text class="in" x="158.0" y="151.5">66,7%</text>
+<rect class="s2 gap" x="550.1" y="130" width="94.6" height="34"/>
+<text class="in" x="558.1" y="151.5">15,8%</text>
+<rect class="s3 gap" x="644.7" y="130" width="99.6" height="34"/>
+<text class="in" x="652.7" y="151.5">16,6%</text>
+<rect class="s4 gap" x="744.3" y="130" width="5.7" height="34"/>
+<text class="lbl" x="138" y="207.5" text-anchor="end">Sau hai lượt</text>
+<rect class="s1 gap" x="150.0" y="186" width="454.8" height="34"/>
+<text class="in" x="158.0" y="207.5">75,8%</text>
+<rect class="s2 gap" x="604.8" y="186" width="62.9" height="34"/>
+<text class="in" x="612.8" y="207.5">10,5%</text>
+<rect class="s3 gap" x="667.8" y="186" width="76.2" height="34"/>
+<text class="in" x="675.8" y="207.5">12,7%</text>
+<rect class="s4 gap" x="744.0" y="186" width="3.5" height="34"/>
+<rect class="s5 gap" x="747.5" y="186" width="2.5" height="34"/>
+<text class="sub t2" x="0" y="250">Lượt thứ hai đưa 173 trong 632 hàm còn lỗ hổng về trạng thái an toàn.</text>
+</svg>

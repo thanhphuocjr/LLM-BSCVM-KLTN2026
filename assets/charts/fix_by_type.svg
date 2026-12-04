@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 462" width="760" height="462" role="img" aria-labelledby="t d"><title id="t">Tỉ lệ hàm an toàn theo loại lỗ hổng</title><desc id="d">Lỗ hổng sửa được trong thân hàm đạt tỉ lệ cao, lỗ hổng gắn với thiết kế hợp đồng chỉ từ 31% tới 36%.</desc>
+<style>
+  text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; fill: #191919; }
+  .t2 { fill: #666666; }
+  .title { font-size: 16px; font-weight: 600; }
+  .sub { font-size: 12.5px; }
+  .lbl { font-size: 13px; }
+  .val { font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .tick { font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .in { font-size: 12px; font-weight: 600; fill: #ffffff; }
+  .grid { stroke: #e7e7e7; stroke-width: 1; }
+  .axis { stroke: #c2c2c2; stroke-width: 1; }
+  .s1 { fill: #257de0; } .s2 { fill: #f47230; } .s3 { fill: #00b894; }
+  .s4 { fill: #f2a600; } .s5 { fill: #ee7fac; }
+  .l1 { stroke: #257de0; } .l2 { stroke: #f47230; }
+  .soft { fill: #84b9f3; } .deep { fill: #1b64be; }
+  .gap { stroke: #ffffff; stroke-width: 2; }
+  .mk { stroke: #ffffff; stroke-width: 2; }
+  @media (prefers-color-scheme: dark) {
+    text { fill: #efefef; }
+    .t2 { fill: #9c9c9c; }
+    .in { fill: #ffffff; }
+    .grid { stroke: #303030; }
+    .axis { stroke: #474747; }
+    .s1 { fill: #338ced; } .s2 { fill: #e76624; } .s3 { fill: #00a888; }
+    .s4 { fill: #d28e05; } .s5 { fill: #e24d8b; }
+    .l1 { stroke: #338ced; } .l2 { stroke: #e76624; }
+    .soft { fill: #1757ac; } .deep { fill: #519ced; }
+    .gap { stroke: #0d1117; }
+    .mk { stroke: #0d1117; }
+  }
+</style>
+<text class="title" x="0" y="22">Tỉ lệ hàm an toàn theo loại lỗ hổng</text>
+<text class="sub t2" x="0" y="44">10 loại có nhiều hàm có lỗ hổng thật nhất trên SmartBugs-Wild</text>
+<rect class="soft" x="290" y="58" width="12" height="12" rx="2"/><text class="lbl t2" x="308" y="68">Sau lượt thứ nhất</text>
+<rect class="deep" x="440" y="58" width="12" height="12" rx="2"/><text class="lbl t2" x="458" y="68">Sau hai lượt</text>
+<line class="grid" x1="290.0" y1="80" x2="290.0" y2="432"/>
+<text class="tick t2" x="290.0" y="450" text-anchor="middle">0%</text>
+<line class="grid" x1="372.0" y1="80" x2="372.0" y2="432"/>
+<text class="tick t2" x="372.0" y="450" text-anchor="middle">20%</text>
+<line class="grid" x1="454.0" y1="80" x2="454.0" y2="432"/>
+<text class="tick t2" x="454.0" y="450" text-anchor="middle">40%</text>
+<line class="grid" x1="536.0" y1="80" x2="536.0" y2="432"/>
+<text class="tick t2" x="536.0" y="450" text-anchor="middle">60%</text>
+<line class="grid" x1="618.0" y1="80" x2="618.0" y2="432"/>
+<text class="tick t2" x="618.0" y="450" text-anchor="middle">80%</text>
+<line class="grid" x1="700.0" y1="80" x2="700.0" y2="432"/>
+<text class="tick t2" x="700.0" y="450" text-anchor="middle">100%</text>
+<text class="lbl" x="278" y="95.0" text-anchor="end">SWC-110: vi phạm assert</text>
+<text class="tick t2" x="278" y="108.0" text-anchor="end">280 hàm</text>
+<path class="soft" d="M290.0,84.0 H655.0 Q659.0,84.0 659.0,88.0 V91.0 Q659.0,95.0 655.0,95.0 H290.0 Z"/>
+<path class="deep" d="M290.0,97.0 H681.2 Q685.2,97.0 685.2,101.0 V104.0 Q685.2,108.0 681.2,108.0 H290.0 Z"/>
+<text class="val" x="691.2" y="107">96,4%</text>
+<text class="lbl" x="278" y="131.0" text-anchor="end">Thiếu kiểm tra địa chỉ 0</text>
+<text class="tick t2" x="278" y="144.0" text-anchor="end">866 hàm</text>
+<path class="soft" d="M290.0,120.0 H578.7 Q582.7,120.0 582.7,124.0 V127.0 Q582.7,131.0 578.7,131.0 H290.0 Z"/>
+<path class="deep" d="M290.0,133.0 H627.9 Q631.9,133.0 631.9,137.0 V140.0 Q631.9,144.0 627.9,144.0 H290.0 Z"/>
+<text class="val" x="637.9" y="143">83,4%</text>
+<text class="lbl" x="278" y="167.0" text-anchor="end">SWC-111: hàm đã lỗi thời</text>
+<text class="tick t2" x="278" y="180.0" text-anchor="end">523 hàm</text>
+<path class="soft" d="M290.0,156.0 H508.6 Q512.6,156.0 512.6,160.0 V163.0 Q512.6,167.0 508.6,167.0 H290.0 Z"/>
+<path class="deep" d="M290.0,169.0 H598.0 Q602.0,169.0 602.0,173.0 V176.0 Q602.0,180.0 598.0,180.0 H290.0 Z"/>
+<text class="val" x="608.0" y="179">76,1%</text>
+<text class="lbl" x="278" y="203.0" text-anchor="end">SWC-104: không kiểm tra trả về</text>
+<text class="tick t2" x="278" y="216.0" text-anchor="end">334 hàm</text>
+<path class="soft" d="M290.0,192.0 H412.3 Q416.3,192.0 416.3,196.0 V199.0 Q416.3,203.0 412.3,203.0 H290.0 Z"/>
+<path class="deep" d="M290.0,205.0 H526.7 Q530.7,205.0 530.7,209.0 V212.0 Q530.7,216.0 526.7,216.0 H290.0 Z"/>
+<text class="val" x="536.7" y="215">58,7%</text>
+<text class="lbl" x="278" y="239.0" text-anchor="end">SWC-116: phụ thuộc thời gian khối</text>
+<text class="tick t2" x="278" y="252.0" text-anchor="end">211 hàm</text>
+<path class="soft" d="M290.0,228.0 H457.0 Q461.0,228.0 461.0,232.0 V235.0 Q461.0,239.0 457.0,239.0 H290.0 Z"/>
+<path class="deep" d="M290.0,241.0 H486.1 Q490.1,241.0 490.1,245.0 V248.0 Q490.1,252.0 486.1,252.0 H290.0 Z"/>
+<text class="val" x="496.1" y="251">48,8%</text>
+<text class="lbl" x="278" y="275.0" text-anchor="end">Tấn công vay nhanh</text>
+<text class="tick t2" x="278" y="288.0" text-anchor="end">88 hàm</text>
+<path class="soft" d="M290.0,264.0 H458.2 Q462.2,264.0 462.2,268.0 V271.0 Q462.2,275.0 458.2,275.0 H290.0 Z"/>
+<path class="deep" d="M290.0,277.0 H477.1 Q481.1,277.0 481.1,281.0 V284.0 Q481.1,288.0 477.1,288.0 H290.0 Z"/>
+<text class="val" x="487.1" y="287">46,6%</text>
+<text class="lbl" x="278" y="311.0" text-anchor="end">SWC-107: tái nhập</text>
+<text class="tick t2" x="278" y="324.0" text-anchor="end">132 hàm</text>
+<path class="soft" d="M290.0,300.0 H397.9 Q401.9,300.0 401.9,304.0 V307.0 Q401.9,311.0 397.9,311.0 H290.0 Z"/>
+<path class="deep" d="M290.0,313.0 H459.8 Q463.8,313.0 463.8,317.0 V320.0 Q463.8,324.0 459.8,324.0 H290.0 Z"/>
+<text class="val" x="469.8" y="323">42,4%</text>
+<text class="lbl" x="278" y="347.0" text-anchor="end">SWC-114: phụ thuộc thứ tự giao dịch</text>
+<text class="tick t2" x="278" y="360.0" text-anchor="end">138 hàm</text>
+<path class="soft" d="M290.0,336.0 H410.6 Q414.6,336.0 414.6,340.0 V343.0 Q414.6,347.0 410.6,347.0 H290.0 Z"/>
+<path class="deep" d="M290.0,349.0 H434.4 Q438.4,349.0 438.4,353.0 V356.0 Q438.4,360.0 434.4,360.0 H290.0 Z"/>
+<text class="val" x="444.4" y="359">36,2%</text>
+<text class="lbl" x="278" y="383.0" text-anchor="end">SWC-113: DoS do lời gọi thất bại</text>
+<text class="tick t2" x="278" y="396.0" text-anchor="end">90 hàm</text>
+<path class="soft" d="M290.0,372.0 H400.0 Q404.0,372.0 404.0,376.0 V379.0 Q404.0,383.0 400.0,383.0 H290.0 Z"/>
+<path class="deep" d="M290.0,385.0 H432.0 Q436.0,385.0 436.0,389.0 V392.0 Q436.0,396.0 432.0,396.0 H290.0 Z"/>
+<text class="val" x="442.0" y="395">35,6%</text>
+<text class="lbl" x="278" y="419.0" text-anchor="end">SWC-105: rút ETH không bảo vệ</text>
+<text class="tick t2" x="278" y="432.0" text-anchor="end">77 hàm</text>
+<path class="soft" d="M290.0,408.0 H387.3 Q391.3,408.0 391.3,412.0 V415.0 Q391.3,419.0 387.3,419.0 H290.0 Z"/>
+<path class="deep" d="M290.0,421.0 H413.9 Q417.9,421.0 417.9,425.0 V428.0 Q417.9,432.0 413.9,432.0 H290.0 Z"/>
+<text class="val" x="423.9" y="431">31,2%</text>
+<line class="axis" x1="290" y1="80" x2="290" y2="432"/>
+</svg>
