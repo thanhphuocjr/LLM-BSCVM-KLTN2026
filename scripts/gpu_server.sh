@@ -9,19 +9,40 @@
 #   ./scripts/gpu_server.sh pull      fetch the trained adapter into models/ and the v13 training logs into
 #                             data/results/detector_v13_training/
 #
-# Override the target per call, e.g.  SERVER_IP=100.122.153.35 ./scripts/gpu_server.sh status
+# SSH target comes from .env (GPU_SSH_USER, GPU_SSH_HOST, GPU_SSH_PORT, GPU_REMOTE_DIR); see .env.example.
+# A variable set in the shell wins for one call, e.g.  GPU_SSH_HOST=<other-host> ./scripts/gpu_server.sh status
 set -euo pipefail
 cd "$(dirname "$0")/.."                      # repo root
 
-SERVER_USER="${SERVER_USER:-ai}"
-SERVER_IP="${SERVER_IP:-192.168.91.176}"
-SERVER_PORT="${SERVER_PORT:-2225}"
-REMOTE_DIR="~/server_train"                      # folder name on the server (unchanged)
+# Value of KEY: shell variable if set, otherwise the last KEY=... line of .env (quotes stripped), otherwise $2.
+env_get() {
+  local key="$1" fallback="${2:-}" value=""
+  if [[ -n "${!key:-}" ]]; then
+    printf '%s' "${!key}"
+    return
+  fi
+  if [[ -f .env ]]; then
+    value="$(grep -E "^[[:space:]]*${key}=" .env | tail -n 1 | cut -d= -f2- | sed -E "s/^[[:space:]]+|[[:space:]]+\$//g; s/^[\"']//; s/[\"']\$//")" || true
+  fi
+  printf '%s' "${value:-$fallback}"
+}
+
+SERVER_USER="$(env_get GPU_SSH_USER)"
+SERVER_HOST="$(env_get GPU_SSH_HOST)"
+SERVER_PORT="$(env_get GPU_SSH_PORT 22)"
+REMOTE_DIR="$(env_get GPU_REMOTE_DIR '~/server_train')"
 DATASET="data/detector_dataset/final-dataset-v12-train.json"
 LOG_DIR="data/results/detector_v13_training"
 MODEL_NAME="${MODEL_NAME:-qwen25-v13-14b-detector-final}"
 TRAIN_LOGS="${TRAIN_LOGS:-train_v13_*.log}"
-TARGET="${SERVER_USER}@${SERVER_IP}"
+
+require_target() {
+  if [[ -z "$SERVER_USER" || -z "$SERVER_HOST" ]]; then
+    echo "Missing GPU_SSH_USER / GPU_SSH_HOST: copy .env.example to .env and fill in the GPU server SSH target." >&2
+    exit 1
+  fi
+  TARGET="${SERVER_USER}@${SERVER_HOST}"
+}
 
 remote_service() {
   echo ">>> ${TARGET}:${SERVER_PORT}  service.sh $1"
@@ -31,10 +52,10 @@ remote_service() {
 }
 
 deploy() {
-  # Code and the dataset only; checkpoints and weights stay on the server.
+  # Code and the dataset only; checkpoints, weights and secrets (.env) stay off the server copy.
   rsync -avz --progress -e "ssh -p $SERVER_PORT" \
     --exclude "__pycache__" --exclude "*.pyc" --exclude "*.log" --exclude "*.pid" \
-    --exclude "checkpoint-*" --exclude "*.safetensors" --exclude "*.bin" \
+    --exclude "checkpoint-*" --exclude "*.safetensors" --exclude "*.bin" --exclude ".env" \
     gpu_server/ "$TARGET:$REMOTE_DIR/"
   [[ -f "$DATASET" ]] && rsync -avz --progress -e "ssh -p $SERVER_PORT" "$DATASET" "$TARGET:$REMOTE_DIR/"
   local cfg="models/$MODEL_NAME/threshold_config.json"
@@ -55,8 +76,8 @@ pull() {
 }
 
 case "${1:-}" in
-  start | stop | status | logs) remote_service "$1" ;;
-  deploy) deploy ;;
-  pull) pull ;;
-  *) sed -n '2,12p' "$0"; exit 1 ;;
+  start | stop | status | logs) require_target; remote_service "$1" ;;
+  deploy) require_target; deploy ;;
+  pull) require_target; pull ;;
+  *) sed -n '2,13p' "$0"; exit 1 ;;
 esac

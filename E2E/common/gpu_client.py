@@ -10,7 +10,8 @@ from typing import Any
 from E2E.common.regex_patterns import RE_JSON_FENCE, RE_UNESCAPED_NEWLINE, re_json_scalar_value, re_json_string_value
 from E2E.config import DEFAULT_DETECTOR_THRESHOLD, PROJECT_ROOT
 
-DEFAULT_SERVER_GPU_URL = "http://100.122.153.35:6868"
+# Địa chỉ thật của GPU server chỉ đặt trong .env (SERVER_GPU_URL); mặc định là server chạy trên chính máy này.
+DEFAULT_SERVER_GPU_URL = "http://127.0.0.1:6868"
 DEFAULT_TEMPERATURE = 0.2
 # Các khoá Advisor/Assessor đọc từ JSON của model; dùng để "vớt" giá trị khi JSON bị hỏng.
 _SALVAGE_KEYS = (
