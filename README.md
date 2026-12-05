@@ -9,9 +9,9 @@ Hệ thống kiểm toán hợp đồng thông minh Solidity, phát triển từ
 
 | Tài nguyên | Liên kết |
 |---|---|
-| Mã nguồn hệ thống | [thanhphuocjr/LLM-BSCVM](https://github.com/thanhphuocjr/LLM-BSCVM) |
-| Thực nghiệm chọn mô hình: script, log huấn luyện, kết quả chạy hệ thống, đánh giá giám khảo | [thanhphuocjr/Experience_KLTN2026](https://github.com/thanhphuocjr/Experience_KLTN2026) |
-| Toàn bộ dữ liệu: tập huấn luyện, kho tri thức, tập chấm giám khảo, hợp đồng SmartBugs-Wild | [ntpjr/SmartContractDataset_KLTN2026](https://huggingface.co/datasets/ntpjr/SmartContractDataset_KLTN2026) |
+| Mã nguồn hệ thống | [thanhphuocjr/LLM-BSCVM-KLTN2026](https://github.com/thanhphuocjr/LLM-BSCVM-KLTN2026) |
+| Thực nghiệm: script và log huấn luyện, kết quả chọn mô hình, ablation, đánh giá bản vá trên 50 hàm có đáp án | [thanhphuocjr/Experience_KLTN2026](https://github.com/thanhphuocjr/Experience_KLTN2026) |
+| Toàn bộ dữ liệu: tập huấn luyện, kho tri thức, tập đánh giá 326 hàm và 50 hàm có đáp án | [ntpjr/SmartContractDataset_KLTN2026](https://huggingface.co/datasets/ntpjr/SmartContractDataset_KLTN2026) |
 
 ---
 
@@ -22,9 +22,8 @@ Hệ thống kiểm toán hợp đồng thông minh Solidity, phát triển từ
 | Phát hiện trên toàn tập kiểm tra 1.049 hàm | Macro-F1 **0,893**, độ chính xác 0,895 |
 | Phát hiện trên dữ liệu thực tế DAppSCAN và iAudit, 549 hàm | Macro-F1 **0,786** |
 | Phát hiện trên iAudit, cùng nguồn Solodit với bài báo gốc | độ chính xác 0,899, so với 0,911 của LLM-BSCVM |
-| Chạy trên SmartBugs-Wild | 2.374 hợp đồng, không hợp đồng nào gặp sự cố; 2.628 hàm được vá |
-| Hàm có lỗ hổng thật đã an toàn sau hai lượt sửa | **75,8%**, tức 1.438 trên 1.897 hàm |
-| Hợp đồng có lỗ hổng thật đã an toàn ở mọi hàm | **64,6%**, so với khoảng 21% LLM-BSCVM báo cáo |
+| Đủ ba kênh phát hiện trên 326 hàm iAudit | F1 **0,857**, nhận đúng 108/129 hàm lỗi, báo nhầm 15/197 hàm an toàn |
+| Bản vá đối chiếu thủ công với bản sửa gốc của kiểm toán viên | **5,4%** bản vá đạt yêu cầu (2/37), 2 bản vá khác khắc phục một phần |
 
 ---
 
@@ -34,7 +33,7 @@ Hệ thống kiểm toán hợp đồng thông minh Solidity, phát triển từ
 |---|---|---|
 | Tách hàm | tách hợp đồng thành các hàm, băm SHA-256 mã nguồn | `E2E/phase0_parsing/code_units.py` |
 | 1A Phân tích tĩnh | luật regex và AST, cổng tín hiệu SWC, Slither | `E2E/phase1a_static/static_runner.py` |
-| 1B RAG | độ giống với 11.869 ca lỗi đã biết, gán lớp theo ca gần nhất | `E2E/phase1b_rag/rag_runner.py` |
+| 1B RAG | độ giống với 12.741 ca lỗi đã biết, gán lớp theo ca gần nhất | `E2E/phase1b_rag/rag_runner.py` |
 | 1C Detector | Qwen v13 chấm xác suất có lỗ hổng cho từng hàm | `E2E/phase1c_detector/detector.py` |
 | Hợp nhất | gộp ba kênh theo từng phát hiện qua sigmoid, xử lý riêng hàm chỉ detector báo | `E2E/phase1_fusion/fusion.py` |
 | 2 Advisor | giữ hoặc loại phát hiện, nêu nguyên nhân và hướng sửa | `E2E/phase2_advisor/` |
@@ -65,7 +64,7 @@ Số liệu dưới đây trùng với Chương 4 của khoá luận. Log, scrip
 
 ### 2.1 Dữ liệu
 
-Bộ dữ liệu mức hàm gồm 10.356 hàm, chia theo cụm để các hàm gần giống nhau không nằm cùng lúc ở tập huấn luyện và tập kiểm tra. Mỗi ô ghi số hàm an toàn / có lỗ hổng.
+Bộ dữ liệu mức hàm gồm 10.356 hàm, chia sẵn thành ba tập, không có hàm nào trùng mã nguồn giữa các tập. Mỗi ô ghi số hàm an toàn / có lỗ hổng.
 
 | Nguồn | Huấn luyện | Kiểm định | Kiểm tra | Tổng |
 |---|---:|---:|---:|---:|
@@ -74,7 +73,7 @@ Bộ dữ liệu mức hàm gồm 10.356 hàm, chia theo cụm để các hàm g
 | Dữ liệu tổng hợp Kaggle | 1.800 / 1.800 | 250 / 250 | 250 / 250 | 4.600 |
 | **Tổng** | 4.442 / 3.804 | 588 / 473 | 590 / 459 | **10.356** |
 
-Kho tri thức gồm 11.869 ca lỗ hổng phủ đủ 37 loại SWC, trong đó 11.120 ca có mã đã sửa.
+Kho tri thức gồm 12.741 ca lỗ hổng phủ đủ 37 loại SWC, trong đó 11.043 ca có mã đã sửa. Kho đã loại toàn bộ 326 hàm iAudit dùng để đánh giá ở mục 2.4.
 
 ### 2.2 Chọn mô hình nền
 
@@ -109,41 +108,37 @@ Checkpoint ở epoch 7 được giữ lại. Quét ngưỡng trên tập kiểm 
 
 Trên toàn tập kiểm tra, mô hình nhận đúng 399 trong 459 hàm có lỗ hổng và 540 trong 590 hàm an toàn. Con số đại diện cho năng lực thật là 0,786 trên dữ liệu thực tế, vì dữ liệu tổng hợp sinh từ ít khuôn mẫu nên dễ.
 
-### 2.4 Sửa lỗ hổng trên SmartBugs-Wild
+### 2.4 Đóng góp của từng kênh và sửa lỗi trên tập có đáp án
 
-Hệ thống chạy trên 2.374 hợp đồng lấy tuần tự từ SmartBugs-Wild, một tập dữ liệu không có trong dữ liệu huấn luyện và không có nhãn. Trong 2.628 hàm được vá, 1.897 hàm có lỗ hổng thật. Mỗi bản vá được Claude chấm với vai trò giám khảo.
+Bảy tổ hợp kênh được chạy trên 326 hàm iAudit thuộc tập kiểm tra (129 có lỗ hổng, 197 an toàn), dùng nguyên bước hợp nhất của hệ thống:
 
-<p align="center"><img src="assets/charts/fixer_rounds.svg" alt="Hàm an toàn tăng từ 66,7% sau lượt thứ nhất lên 75,8% sau hai lượt" width="760"></p>
+| Cấu hình | Precision | Recall | F1 | F2 | FPR | MCC |
+|---|---:|---:|---:|---:|---:|---:|
+| LLM | 0,906 | 0,822 | 0,862 | 0,837 | 0,056 | 0,781 |
+| Phân tích tĩnh | 0,613 | 0,295 | 0,398 | 0,329 | 0,122 | 0,215 |
+| RAG | 0,582 | 0,248 | 0,348 | 0,280 | 0,117 | 0,171 |
+| LLM + phân tích tĩnh | 0,820 | 0,845 | 0,832 | 0,840 | 0,122 | 0,720 |
+| LLM + RAG | 0,855 | 0,822 | 0,838 | 0,828 | 0,091 | 0,736 |
+| Phân tích tĩnh + RAG | 0,582 | 0,357 | 0,442 | 0,387 | 0,168 | 0,216 |
+| **Đủ ba kênh** | 0,878 | 0,837 | 0,857 | 0,845 | 0,076 | 0,768 |
 
-| Trạng thái của 1.897 hàm có lỗ hổng thật | Sau lượt thứ nhất | Sau hai lượt |
-|---|---:|---:|
-| **An toàn** | **1.265 (66,7%)** | **1.438 (75,8%)** |
-| Khắc phục một phần | 299 (15,8%) | 199 (10,5%) |
-| Chưa khắc phục | 315 (16,6%) | 241 (12,7%) |
-| Đã khắc phục nhưng sinh lỗ hổng mới | 18 (0,9%) | 11 (0,6%) |
-| Được xác định lại là báo động giả | | 8 (0,4%) |
+Kênh LLM là nguồn bằng chứng chính. Đủ ba kênh không làm F1 tăng nhưng có F2 cao nhất, phát hiện thêm 2 hàm lỗi và báo nhầm thêm 4 hàm an toàn so với riêng kênh LLM.
 
-Ở mức hợp đồng, 592 trong 917 hợp đồng có lỗ hổng thật, tức 64,6%, đã an toàn ở mọi hàm sau hai lượt, so với 51,5% sau lượt thứ nhất.
-
-<p align="center"><img src="assets/charts/fix_by_type.svg" alt="Tỉ lệ hàm an toàn theo loại lỗ hổng, từ 96,4% với vi phạm assert tới 31,2% với rút ETH không được bảo vệ" width="760"></p>
-
-Fixer làm tốt với các lỗ hổng sửa được ngay trong thân hàm. Các lỗ hổng mà cách sửa phụ thuộc vào thiết kế của cả hợp đồng chỉ đạt từ 31% tới 36%.
-
-**Độ tin cậy của giám khảo.** Khi chấm mù 640 hàm có nhãn của tập kiểm tra Solodit, Claude đạt độ chính xác 66,9%, precision của lớp có lỗ hổng 86,7% và recall 45,5%. Kết luận có lỗ hổng của giám khảo khá đáng tin, nhưng giám khảo có xu hướng bỏ sót, nên các con số sửa lỗi ở trên chỉ mang tính tham khảo và chưa thay thế được việc kiểm tra thủ công.
+Với sửa lỗi, 50 hàm có lỗ hổng trong 326 hàm trên, mỗi hàm có bản sửa gốc trong báo cáo kiểm toán, được đưa qua hệ thống và bản vá được đối chiếu thủ công với đáp án. Detector phát hiện 39/50 hàm, Fixer sinh 37 bản vá, trong đó 2 bản vá (5,4%) đạt và 2 bản vá khắc phục một phần. Khả năng sửa lỗi vì vậy còn hạn chế, nhất là với lỗi logic nghiệp vụ. Chi tiết ở [Experience_KLTN2026](https://github.com/thanhphuocjr/Experience_KLTN2026).
 
 ### 2.5 So sánh với LLM-BSCVM
 
 | Tiêu chí | LLM-BSCVM | Hệ thống này |
 |---|---|---|
 | Mô hình | CodeLlama-13B tinh chỉnh LoRA, GPT-4 làm giám khảo | Qwen2.5-Coder-14B mã nguồn mở cho mọi bước |
-| Dữ liệu đánh giá phát hiện | một tập TrustLLM từ Solodit, không mô tả cách chia | 1.049 hàm từ ba nguồn, chia theo cụm, báo cáo riêng từng nguồn |
+| Dữ liệu đánh giá phát hiện | một tập TrustLLM từ Solodit, không mô tả cách chia | 1.049 hàm từ ba nguồn, không trùng mã giữa các tập, báo cáo riêng từng nguồn |
 | Kết quả trên dữ liệu Solodit | độ chính xác 0,911 | độ chính xác 0,899 trên iAudit |
 | Kết quả trên dữ liệu khác | không báo cáo | 0,624 trên DAppSCAN, 0,786 trên dữ liệu thực tế |
 | Mức rủi ro | do mô hình đưa ra | điểm CVSS v3.1 tính bằng công thức chuẩn |
 | Chấp nhận bản vá | theo đánh giá của GPT-4 | qua biên dịch, Slither, phân tích tĩnh, so sánh AST |
-| Kết quả sửa lỗ hổng | khoảng 21% hợp đồng đạt | 64,6% hợp đồng có lỗ hổng thật đã an toàn ở mọi hàm |
+| Kết quả sửa lỗ hổng | khoảng 21% hợp đồng vượt qua GPT-4 | 5,4% bản vá đạt khi đối chiếu thủ công với bản sửa gốc |
 
-Hai hệ thống không được đo trên cùng tập dữ liệu và cùng giám khảo, nên chênh lệch về con số chỉ mang tính tham khảo.
+Hai hệ thống không được đo trên cùng tập dữ liệu và cùng tiêu chí, nên chênh lệch về con số chỉ mang tính tham khảo.
 
 ---
 
@@ -310,7 +305,7 @@ Bộ test gồm 104 test, trong đó có test hồi quy cho phân tích tĩnh v�
 - Advisor được quyền loại cả phát hiện mà phân tích tĩnh và RAG cùng báo. Chỉ những đoạn mã bảo vệ được LLM trích dẫn nhưng không có thật trong mã mới bị bác.
 - Thứ tự các phát hiện Slither trả về không cố định giữa các lần chạy, dù nội dung giống nhau.
 - SWC Registry không còn được cập nhật và không phủ lỗi logic nghiệp vụ, oracle hay cross-chain.
-- Kết quả sửa lỗi do Claude chấm, chưa thay thế được kiểm tra thủ công. Bản vá do mô hình sinh luôn cần được review và chạy test của dự án trước khi triển khai.
+- Bản vá mới được đánh giá bằng cách đọc mã trên 50 hàm có đáp án, chưa có kiểm thử thực thi. Bản vá do mô hình sinh luôn cần được review và chạy test của dự án trước khi triển khai.
 
 ---
 
